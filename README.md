@@ -28,7 +28,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/roworu/rhel-postinstall/main
 ```
 
 
-other tasks (`dnf`, `hostname`, `remove_gnome`) are functions in `install.sh`, run them the same way:
+other tasks (`dnf`, `steam`, `hostname`, `multimedia`, `remove_gnome`) are functions in `install.sh`, run them the same way:
 
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/roworu/rhel-postinstall/main/install.sh) <task>

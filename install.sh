@@ -20,17 +20,19 @@ detect_system() {
 }
 
 
-# enables crb, epel and rpmfusion (free + nonfree, for codecs)
+# enables crb, epel and rpmfusion (free + nonfree, for codecs), plus any extra rhel repos passed as args
 enable_repos() {
+    local repo enable_args=()
     if ! sudo subscription-manager identity > /dev/null 2>&1; then
         echo "Error: system is not registered. Register it first: sudo rhc connect (or sudo subscription-manager register)" >&2
         return 1
     fi
-    sudo subscription-manager repos \
-        --enable "codeready-builder-for-rhel-${RHEL_VERSION}-${ARCH}-rpms"
-    sudo dnf -y install \
-        "https://dl.fedoraproject.org/pub/epel/epel-release-latest-${RHEL_VERSION}.noarch.rpm"
+    for repo in "codeready-builder-for-rhel-${RHEL_VERSION}-${ARCH}-rpms" "$@"; do
+        enable_args+=(--enable "$repo")
+    done
+    sudo subscription-manager repos "${enable_args[@]}"
     sudo dnf -y install --nogpgcheck \
+        "https://dl.fedoraproject.org/pub/epel/epel-release-latest-${RHEL_VERSION}.noarch.rpm" \
         "https://mirrors.rpmfusion.org/free/el/rpmfusion-free-release-${RHEL_VERSION}.noarch.rpm" \
         "https://mirrors.rpmfusion.org/nonfree/el/rpmfusion-nonfree-release-${RHEL_VERSION}.noarch.rpm"
 }
@@ -40,9 +42,8 @@ ask_yes() {
     local answer
     while true; do
         read -rp "$1 (Yes/No, default Yes): " answer
-        answer="${answer:-yes}"
         case "${answer,,}" in
-            yes|y) return 0 ;;
+            yes|y|"") return 0 ;;
             no|n)  return 1 ;;
             *)     echo "Answer Yes or No." ;;
         esac
@@ -52,10 +53,8 @@ ask_yes() {
 
 task_nvidia() {
     detect_system
-    enable_repos
-
     # extensions repo ships red hat signed precompiled modules, so secure boot works without mok
-    sudo subscription-manager repos --enable "rhel-${RHEL_VERSION}-for-${ARCH}-extensions-rpms"
+    enable_repos "rhel-${RHEL_VERSION}-for-${ARCH}-extensions-rpms"
     sudo dnf config-manager --add-repo \
         "https://developer.download.nvidia.com/compute/cuda/repos/rhel${RHEL_VERSION}/${ARCH}/cuda-rhel${RHEL_VERSION}.repo"
 
@@ -63,6 +62,64 @@ task_nvidia() {
 
     # driver is not loaded until reboot, so read the version from the package
     echo "Nvidia driver $(rpm -q --qf '%{VERSION}' nvidia-driver) installed. Reboot to load the driver."
+}
+
+
+task_multimedia() {
+    local gpu pkgs=(ffmpeg gstreamer1-plugins-ugly gstreamer1-plugins-bad-freeworld)
+
+    while true; do
+        read -rp "GPU (intel/amd/nvidia): " gpu
+        gpu="${gpu,,}"
+        case "$gpu" in
+            # intel-media-driver covers broadwell and newer, libva-intel-driver older chips
+            intel)  pkgs+=(intel-media-driver libva-intel-driver); break ;;
+            amd)    break ;;
+            # epel, nvdec-backed va-api; needs the proprietary driver from the nvidia task
+            nvidia) pkgs+=(libva-nvidia-driver); break ;;
+            *)      echo "Answer intel, amd or nvidia." ;;
+        esac
+    done
+
+    detect_system
+    enable_repos
+
+    # install instead of swap so it also works when ffmpeg-free is absent; the @multimedia group is not
+    # used because its gstreamer1-libav is missing from rpmfusion el10
+    sudo dnf -y install --allowerasing --setopt=install_weak_deps=False --exclude=PackageKit-gstreamer-plugin \
+        "${pkgs[@]}"
+
+    # rhel builds mesa without va-api and rpmfusion has no mesa-freeworld for el
+    if [[ "$gpu" == amd ]]; then
+        echo "AMD GPU: no native VA-API driver on RHEL; use Flatpak apps (Flathub runtime mesa) for hardware decoding."
+    fi
+
+    echo "Multimedia codecs installed."
+}
+
+
+task_steam() {
+    local proton_tag proton proton_url tmp
+    detect_system
+    enable_repos
+
+    # rpmfusion nonfree ships steam for el
+    sudo dnf -y install steam
+
+    # latest proton-cachyos release, steam picks it up from the system compatibilitytools.d
+    proton_tag="$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/CachyOS/proton-cachyos/releases/latest)"
+    proton_tag="${proton_tag##*/}"
+    proton="proton-${proton_tag}-${ARCH}"
+    proton_url="https://github.com/CachyOS/proton-cachyos/releases/download/${proton_tag}/${proton}"
+    tmp="$(mktemp -d)"
+    curl -fsSL "${proton_url}.tar.xz" -o "${tmp}/${proton}.tar.xz"
+    curl -fsSL "${proton_url}.sha512sum" -o "${tmp}/${proton}.sha512sum"
+    (cd "$tmp" && sha512sum --check "${proton}.sha512sum")
+    sudo mkdir -p /usr/share/steam/compatibilitytools.d
+    sudo tar -xJf "${tmp}/${proton}.tar.xz" -C /usr/share/steam/compatibilitytools.d
+    rm -rf "$tmp"
+
+    echo "Steam and ${proton} installed. Select it in Steam: Settings > Compatibility."
 }
 
 
@@ -124,12 +181,8 @@ task_remove_gnome() {
     sudo dnf autoremove
 
     # reset app settings/themes so old gnome+gtk state does not leak into plasma
-    rm -rf ~/.config/gtk-*
-    rm -rf ~/.config/dconf
-    rm -rf ~/.cache/*
-    rm -rf ~/.local/share/gnome-shell
-    rm -rf ~/.local/share/nautilus
-    rm -rf ~/.local/state/*
+    rm -rf ~/.config/gtk-* ~/.config/dconf ~/.cache/* \
+        ~/.local/share/gnome-shell ~/.local/share/nautilus ~/.local/state/*
 
     echo "Gnome removal complete."
 }
@@ -147,20 +200,9 @@ task_dnf() {
 
     ask_yes "Set defaultyes?" || defaultyes=no
 
-    # keep the first backup so reruns do not overwrite the original
-    if [[ -f /etc/dnf/dnf.conf && ! -f /etc/dnf/dnf.conf.bak ]]; then
-        sudo cp /etc/dnf/dnf.conf /etc/dnf/dnf.conf.bak
-        echo "Backed up /etc/dnf/dnf.conf to /etc/dnf/dnf.conf.bak"
-    fi
-
-    sudo sed -i \
-        -e '/^[[:space:]]*max_parallel_downloads[[:space:]]*=/d' \
-        -e '/^[[:space:]]*defaultyes[[:space:]]*=/d' \
-        /etc/dnf/dnf.conf
-
-    sudo sed -i \
-        '/^\[main\]/a max_parallel_downloads='"$parallel"'\ndefaultyes='"$defaultyes" \
-        /etc/dnf/dnf.conf
+    sudo dnf config-manager --save \
+        --setopt=max_parallel_downloads="$parallel" \
+        --setopt=defaultyes="$defaultyes"
 
     echo "Updated /etc/dnf/dnf.conf:"
     grep -E '^(max_parallel_downloads|defaultyes)=' /etc/dnf/dnf.conf
@@ -184,9 +226,9 @@ task_hostname() {
 }
 
 
-tasks="$(compgen -A function task_ | sed 's/^task_//' | xargs)"
 task="${1:-}"
 if ! declare -F "task_${task}" > /dev/null; then
+    tasks="$(compgen -A function task_ | sed 's/^task_//' | xargs)"
     echo "usage: install.sh <task>  (${tasks// / | })" >&2
     exit 1
 fi
