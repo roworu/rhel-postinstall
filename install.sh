@@ -90,7 +90,9 @@ task_plasma() {
 
     sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
-    kwriteconfig6 --file plasma-org.kde.plasma.desktop-appletsrc --group General --key Image "file:///usr/share/wallpapers/RHEL10_Isometric/"
+    kwriteconfig6 --file plasma-org.kde.plasma.desktop-appletsrc \
+        --group Containments --group 1 --group Wallpaper --group org.kde.image --group General \
+        --key Image "file:///usr/share/wallpapers/RHEL10_Isometric/"
 
     kwriteconfig6 --file kdeglobals --group KDE --key AutomaticLookAndFeel true
     kwriteconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage "org.kde.breeze.desktop"
