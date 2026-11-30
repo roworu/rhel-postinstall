@@ -100,13 +100,14 @@ task_multimedia() {
 
 task_steam() {
     local proton_tag proton proton_url tmp
+    local tools=~/.var/app/com.valvesoftware.Steam/data/Steam/compatibilitytools.d
     detect_system
     enable_repos
 
-    # rpmfusion nonfree ships steam for el
-    sudo dnf -y install steam
+    sudo dnf -y install flatpak steam-devices
+    sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    sudo flatpak install -y flathub com.valvesoftware.Steam
 
-    # latest proton-cachyos release, steam picks it up from the system compatibilitytools.d
     proton_tag="$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/CachyOS/proton-cachyos/releases/latest)"
     proton_tag="${proton_tag##*/}"
     proton="proton-${proton_tag}-${ARCH}"
@@ -115,8 +116,8 @@ task_steam() {
     curl -fsSL "${proton_url}.tar.xz" -o "${tmp}/${proton}.tar.xz"
     curl -fsSL "${proton_url}.sha512sum" -o "${tmp}/${proton}.sha512sum"
     (cd "$tmp" && sha512sum --check "${proton}.sha512sum")
-    sudo mkdir -p /usr/share/steam/compatibilitytools.d
-    sudo tar -xJf "${tmp}/${proton}.tar.xz" -C /usr/share/steam/compatibilitytools.d
+    mkdir -p "$tools"
+    tar -xJf "${tmp}/${proton}.tar.xz" -C "$tools"
     rm -rf "$tmp"
 
     echo "Steam and ${proton} installed. Select it in Steam: Settings > Compatibility."
