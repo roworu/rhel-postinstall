@@ -90,28 +90,7 @@ task_plasma() {
 
     sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
-    local wallpaper=/usr/share/wallpapers/RHEL10_Isometric/
-    if [[ -e "$wallpaper" ]]; then
-        # appletsrc does not exist before first login, so use a plasma update script instead.
-        # plasma runs it once per user on next login, and skips scripts in ~/.local, so it must live in a system dir
-        local updates=/usr/local/share/plasma/shells/org.kde.plasma.desktop/contents/updates
-        sudo mkdir -p "$updates"
-        sudo tee "$updates/rhel-wallpaper.js" > /dev/null <<EOF
-desktops().forEach(d => {
-    d.wallpaperPlugin = "org.kde.image";
-    d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
-    d.writeConfig("Image", "file://$wallpaper");
-});
-EOF
-        kwriteconfig6 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.image --group General --key Image "file://$wallpaper"
-        echo "Wallpaper: $wallpaper"
-        echo "  desktop script: $updates/rhel-wallpaper.js (runs once on next login)"
-        # plasma logs update script errors as warnings, but print() only at debug level
-        echo "  check after login: grep -A1 Updates ~/.config/plasmashellrc (lists the script once it ran)"
-        echo "  script errors: journalctl --user -b | grep -i plasmashell"
-    else
-        echo "Warning: $wallpaper not found, wallpaper not set." >&2
-    fi
+    kwriteconfig6 --file plasma-org.kde.plasma.desktop-appletsrc --group General --key Image "file:///usr/share/wallpapers/RHEL10_Isometric/"
 
     kwriteconfig6 --file kdeglobals --group KDE --key AutomaticLookAndFeel true
     kwriteconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage "org.kde.breeze.desktop"
