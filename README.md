@@ -21,7 +21,7 @@ rerun after your subscription certificate is renewed.
 
 ### plasma
 
-installs a minimal kde set, enables `plasmalogin` and `graphical.target`, and makes flathub the default discover backend.
+installs a minimal kde set (with `breeze-gtk` and `filelight` for disk usage), enables `plasmalogin` and `graphical.target`, and makes flathub the default discover backend.
 
 ### remove_gnome
 
@@ -38,7 +38,7 @@ installs flatpak steam, `steam-devices` and the latest [proton-cachyos](https://
 
 ### zram
 
-asks for swap size (default: half of ram) and configures `zram-generator`. optionally removes the installer's lvm swap volume and grows `/home` (or `/`) into the freed space. reboot to apply.
+asks for swap size (default: half of ram) and configures `zram-generator` with `zstd` compression. optionally removes the installer's lvm swap volume and grows `/home` (or `/`) into the freed space. reboot to apply.
 
 ### dnf
 

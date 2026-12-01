@@ -168,10 +168,12 @@ task_plasma() {
         kwrite \
         spectacle \
         ark \
+        filelight \
         ffmpegthumbs \
         kde-gtk-config \
         kinfocenter \
-        kscreen
+        kscreen \
+        breeze-gtk
 
     sudo systemctl enable plasmalogin.service
     sudo systemctl set-default graphical.target
@@ -258,7 +260,7 @@ task_zram() {
     done
 
     sudo dnf -y install zram-generator
-    printf '[zram0]\nzram-size = %s\n' "$(( size * 1024 ))" | sudo tee /etc/systemd/zram-generator.conf > /dev/null
+    printf '[zram0]\nzram-size = %s\ncompression-algorithm = zstd\n' "$(( size * 1024 ))" | sudo tee /etc/systemd/zram-generator.conf > /dev/null
 
     local swap_lv vg_lv
     swap_lv="$(sudo lvs --noheadings -o lv_path -S 'lv_name=swap' 2>/dev/null | head -n1 | xargs)"
