@@ -29,7 +29,7 @@ disables `gdm`, removes gnome apps, optionally resets user caches/state.
 
 ### multimedia
 
-asks for your gpu, then installs `ffmpeg`, gstreamer plugins, openh264, extra codecs and the va-api driver.
+asks for your gpu, then installs `ffmpeg`, gstreamer plugins, heif, extra codecs and the va-api driver.
 amd has no va-api on rhel; use flatpak apps for hardware decoding.
 
 ### steam

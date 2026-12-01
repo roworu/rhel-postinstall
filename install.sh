@@ -89,7 +89,7 @@ task_nvidia() {
 task_multimedia() {
     local gpu pkgs=(ffmpeg gstreamer1-plugins-good gstreamer1-plugins-bad-free
         gstreamer1-plugins-ugly gstreamer1-plugins-bad-freeworld
-        gstreamer1-plugin-libav openh264 mozilla-openh264 libde265 fdk-aac vo-aacenc librtmp)
+        gstreamer1-plugin-libav libde265 fdk-aac vo-aacenc librtmp libheif-freeworld)
 
     while true; do
         read -rp "GPU (intel/amd/nvidia): " gpu
@@ -180,6 +180,8 @@ task_plasma() {
 
     kwriteconfig6 --file discoverrc --group FlatpakSources --key Sources "flathub"
     kwriteconfig6 --file discoverrc --group ResourcesModel --key currentApplicationBackend "flatpak-backend"
+
+    sudo systemctl disable NetworkManager-wait-online.service
 
     echo "Plasma installation complete."
 }
