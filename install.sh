@@ -153,10 +153,18 @@ task_plasma() {
         plasma-desktop \
         plasma-login-manager \
         plasma-discover \
+        plasma-discover-flatpak \
+        flatpak-kcm \
+        plasma-nm \
+        bluedevil \
+        plasma-systemmonitor \
         konsole \
         dolphin \
         gwenview \
         kwrite \
+        spectacle \
+        ark \
+        ffmpegthumbs \
         kde-gtk-config \
         kinfocenter \
         kscreen
@@ -174,7 +182,7 @@ task_plasma() {
 
 
 task_remove_gnome() {
-    sudo systemctl disable gdm
+    sudo systemctl disable gdm || true
 
     sudo dnf remove \
         gnome-shell \
@@ -200,8 +208,10 @@ task_remove_gnome() {
     sudo dnf autoremove
 
     # reset app settings/themes so old gnome+gtk state does not leak into plasma
-    rm -rf ~/.config/gtk-* ~/.config/dconf ~/.cache/* \
-        ~/.local/share/gnome-shell ~/.local/share/nautilus ~/.local/state/*
+    if ask_yes "Reset user caches/state (also wipes plasma state if already configured)?"; then
+        rm -rf ~/.config/gtk-* ~/.config/dconf ~/.cache/* \
+            ~/.local/share/gnome-shell ~/.local/share/nautilus ~/.local/state/*
+    fi
 
     echo "Gnome removal complete."
 }
@@ -244,6 +254,32 @@ task_hostname() {
     echo "Hostname set to: $name"
 }
 
+
+task_zram() {
+    local size default
+
+    # default to half of ram, rounded up to whole GiB
+    default=$(( ($(awk '/^MemTotal:/ {print $2}' /proc/meminfo) + 2097151) / 2097152 ))
+
+    while true; do
+        read -rp "zram swap size in GiB (default ${default}): " size
+        size="${size:-$default}"
+        [[ "$size" =~ ^[1-9][0-9]*$ ]] && break
+        echo "Value must be a positive whole number."
+    done
+
+    sudo dnf -y install zram-generator
+    printf '[zram0]\nzram-size = %s\n' "$(( size * 1024 ))" | sudo tee /etc/systemd/zram-generator.conf > /dev/null
+
+    echo "zram swap set to ${size} GiB. Reboot to apply."
+}
+
+
+# tasks write to the invoking user's home and call sudo themselves
+if (( EUID == 0 )); then
+    echo "Error: run as a normal user, not root (tasks use sudo when needed)." >&2
+    exit 1
+fi
 
 task="${1:-}"
 if ! declare -F "task_${task}" > /dev/null; then
