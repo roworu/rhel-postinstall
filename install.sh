@@ -244,23 +244,6 @@ task_dnf() {
 }
 
 
-task_hostname() {
-    local name
-    local re='^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$'
-
-    while true; do
-        read -rp "New hostname: " name
-        [[ "$name" =~ $re ]] && (( ${#name} <= 64 )) && break
-        echo "Invalid hostname: use only letters, digits, '-' and '.' (e.g. my-server-01)."
-    done
-
-    name="${name,,}"
-    sudo hostnamectl set-hostname "$name"
-
-    echo "Hostname set to: $name"
-}
-
-
 task_zram() {
     local size default
 

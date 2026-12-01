@@ -44,6 +44,3 @@ asks for swap size (default: half of ram) and configures `zram-generator`. reboo
 
 sets `max_parallel_downloads` and `defaultyes` in `/etc/dnf/dnf.conf`.
 
-### hostname
-
-sets the hostname with `hostnamectl`.
