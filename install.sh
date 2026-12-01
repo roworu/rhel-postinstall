@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# DEBUG=1 bash install.sh <task> traces every command with function and line
+# DEBUG=1 traces every command
 if [[ -n "${DEBUG:-}" ]]; then
     PS4='+ ${FUNCNAME[0]:-main}:${LINENO}: '
     set -x
@@ -20,7 +20,7 @@ detect_system() {
 }
 
 
-# enables crb, epel and rpmfusion (free + nonfree, for codecs), plus any extra rhel repos passed as args
+# crb, epel, rpmfusion, terra, plus extra rhel repos from args
 enable_repos() {
     local repo enable_args=()
     if ! sudo subscription-manager identity > /dev/null 2>&1; then
@@ -35,6 +35,12 @@ enable_repos() {
         "https://dl.fedoraproject.org/pub/epel/epel-release-latest-${RHEL_VERSION}.noarch.rpm" \
         "https://mirrors.rpmfusion.org/free/el/rpmfusion-free-release-${RHEL_VERSION}.noarch.rpm" \
         "https://mirrors.rpmfusion.org/nonfree/el/rpmfusion-nonfree-release-${RHEL_VERSION}.noarch.rpm"
+    # --repofrompath clashes with an existing terra repo on reruns
+    if ! rpm -q terra-release > /dev/null; then
+        sudo dnf -y install --nogpgcheck \
+            --repofrompath "terra,https://repos.fyralabs.com/terrael${RHEL_VERSION}" \
+            terra-release terra-gpg-keys
+    fi
 }
 
 
@@ -57,15 +63,13 @@ task_nvidia() {
     enable_repos
     url="https://packages.redhat.com/partner-repositories/@partner-repos-nvidia-rm/cuda-monorepo-rhel-${RHEL_VERSION}/custom-1-${ARCH}/"
 
-    # red hat partner repo ships driver + red hat signed precompiled modules (secure boot without mok);
-    # it replaces the old extensions + nvidia cuda repos, so drop those on reruns
+    # partner repo replaces the old extensions + cuda repos
     sudo subscription-manager repos --disable "rhel-${RHEL_VERSION}-for-${ARCH}-extensions-rpms"
     sudo rm -f "/etc/yum.repos.d/cuda-rhel${RHEL_VERSION}.repo"
 
     sudo dnf config-manager --add-repo "$url"
 
-    # without the subscription cert the repo returns 401; its filename changes on renewal, so rerun this task then.
-    # id is what --add-repo derives from the url
+    # repo needs the subscription cert (rerun after renewal); id is what --add-repo derives from the url
     cert="$(sudo find /etc/pki/entitlement -name '*.pem' ! -name '*-key.pem' | head -1)"
     id="${url#https://}"; id="${id//@/}"; id="${id//\//_}"
     sudo dnf config-manager --save \
@@ -77,23 +81,24 @@ task_nvidia() {
 
     sudo dnf install kmod-nvidia-open nvidia-driver nvidia-driver-cuda
 
-    # driver is not loaded until reboot, so read the version from the package
+    # driver loads after reboot, so read the version from rpm
     echo "Nvidia driver $(rpm -q --qf '%{VERSION}' nvidia-driver) installed. Reboot to load the driver."
 }
 
 
 task_multimedia() {
     local gpu pkgs=(ffmpeg gstreamer1-plugins-good gstreamer1-plugins-bad-free
-        gstreamer1-plugins-ugly gstreamer1-plugins-bad-freeworld)
+        gstreamer1-plugins-ugly gstreamer1-plugins-bad-freeworld
+        gstreamer1-plugin-libav openh264 mozilla-openh264 libde265 fdk-aac vo-aacenc librtmp)
 
     while true; do
         read -rp "GPU (intel/amd/nvidia): " gpu
         gpu="${gpu,,}"
         case "$gpu" in
-            # intel-media-driver covers broadwell and newer, libva-intel-driver older chips
+            # intel-media-driver: broadwell+, libva-intel-driver: older
             intel)  pkgs+=(intel-media-driver libva-intel-driver); break ;;
             amd)    break ;;
-            # epel, nvdec-backed va-api; needs the proprietary driver from the nvidia task
+            # needs the driver from the nvidia task
             nvidia) pkgs+=(libva-nvidia-driver); break ;;
             *)      echo "Answer intel, amd or nvidia." ;;
         esac
@@ -102,12 +107,11 @@ task_multimedia() {
     detect_system
     enable_repos
 
-    # install instead of swap so it also works when ffmpeg-free is absent; the @multimedia group is not
-    # used because its gstreamer1-libav is missing from rpmfusion el10
+    # install, not swap: ffmpeg-free may be absent. @multimedia lacks gstreamer1-libav on el10
     sudo dnf -y install --allowerasing --setopt=install_weak_deps=False --exclude=PackageKit-gstreamer-plugin \
         "${pkgs[@]}"
 
-    # rhel builds mesa without va-api and rpmfusion has no mesa-freeworld for el
+    # rhel mesa has no va-api; no mesa-freeworld for el
     if [[ "$gpu" == amd ]]; then
         echo "AMD GPU: no native VA-API driver on RHEL; use Flatpak apps (Flathub runtime mesa) for hardware decoding."
     fi
@@ -207,7 +211,7 @@ task_remove_gnome() {
 
     sudo dnf autoremove
 
-    # reset app settings/themes so old gnome+gtk state does not leak into plasma
+    # keep gnome/gtk state out of plasma
     if ask_yes "Reset user caches/state (also wipes plasma state if already configured)?"; then
         rm -rf ~/.config/gtk-* ~/.config/dconf ~/.cache/* \
             ~/.local/share/gnome-shell ~/.local/share/nautilus ~/.local/state/*
@@ -258,7 +262,7 @@ task_hostname() {
 task_zram() {
     local size default
 
-    # default to half of ram, rounded up to whole GiB
+    # default: half of ram in GiB, rounded up
     default=$(( ($(awk '/^MemTotal:/ {print $2}' /proc/meminfo) + 2097151) / 2097152 ))
 
     while true; do
@@ -275,7 +279,7 @@ task_zram() {
 }
 
 
-# tasks write to the invoking user's home and call sudo themselves
+# tasks write to the user's home and use sudo themselves
 if (( EUID == 0 )); then
     echo "Error: run as a normal user, not root (tasks use sudo when needed)." >&2
     exit 1
