@@ -9,7 +9,7 @@ if you already have `workstation` edition installed - you could try to remove gn
 
 ### nvidia
 
-1) enables `codeready-builder-for-rhel`, `epel`, `rpmfusion`, rhel `extensions` and `nvidia` repositories
+1) enables `codeready-builder-for-rhel`, `epel`, `rpmfusion` and red hat [partner](https://partner-repositories.redhat.com/nvidia/) nvidia cuda repositories
 2) installs red hat signed precompiled `kmod-nvidia-open` with `nvidia-driver` (works with secure boot, no mok enrollment)
 
 ```bash

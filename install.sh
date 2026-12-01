@@ -52,11 +52,28 @@ ask_yes() {
 
 
 task_nvidia() {
+    local cert url id keys=https://partner-repositories.redhat.com/keys/RPM-GPG-KEY-redhat-partner-nvidia-cuda
     detect_system
-    # extensions repo ships red hat signed precompiled modules, so secure boot works without mok
-    enable_repos "rhel-${RHEL_VERSION}-for-${ARCH}-extensions-rpms"
-    sudo dnf config-manager --add-repo \
-        "https://developer.download.nvidia.com/compute/cuda/repos/rhel${RHEL_VERSION}/${ARCH}/cuda-rhel${RHEL_VERSION}.repo"
+    enable_repos
+    url="https://packages.redhat.com/partner-repositories/@partner-repos-nvidia-rm/cuda-monorepo-rhel-${RHEL_VERSION}/custom-1-${ARCH}/"
+
+    # red hat partner repo ships driver + red hat signed precompiled modules (secure boot without mok);
+    # it replaces the old extensions + nvidia cuda repos, so drop those on reruns
+    sudo subscription-manager repos --disable "rhel-${RHEL_VERSION}-for-${ARCH}-extensions-rpms"
+    sudo rm -f "/etc/yum.repos.d/cuda-rhel${RHEL_VERSION}.repo"
+
+    sudo dnf config-manager --add-repo "$url"
+
+    # without the subscription cert the repo returns 401; its filename changes on renewal, so rerun this task then.
+    # id is what --add-repo derives from the url
+    cert="$(sudo find /etc/pki/entitlement -name '*.pem' ! -name '*-key.pem' | head -1)"
+    id="${url#https://}"; id="${id//@/}"; id="${id//\//_}"
+    sudo dnf config-manager --save \
+        --setopt="${id}.name=Red Hat Partner Repositories - NVIDIA CUDA for RHEL ${RHEL_VERSION}" \
+        --setopt="${id}.sslclientcert=${cert}" \
+        --setopt="${id}.sslclientkey=${cert%.pem}-key.pem" \
+        --setopt="${id}.gpgcheck=1" \
+        --setopt="${id}.gpgkey=${keys}-2 ${keys}-3pq"
 
     sudo dnf install kmod-nvidia-open nvidia-driver nvidia-driver-cuda
 
@@ -66,7 +83,8 @@ task_nvidia() {
 
 
 task_multimedia() {
-    local gpu pkgs=(ffmpeg gstreamer1-plugins-ugly gstreamer1-plugins-bad-freeworld)
+    local gpu pkgs=(ffmpeg gstreamer1-plugins-good gstreamer1-plugins-bad-free
+        gstreamer1-plugins-ugly gstreamer1-plugins-bad-freeworld)
 
     while true; do
         read -rp "GPU (intel/amd/nvidia): " gpu
