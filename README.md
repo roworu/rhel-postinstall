@@ -38,7 +38,7 @@ installs flatpak steam, `steam-devices` and the latest [proton-cachyos](https://
 
 ### zram
 
-asks for swap size (default: half of ram) and configures `zram-generator`. reboot to apply.
+asks for swap size (default: half of ram) and configures `zram-generator`. optionally removes the installer's lvm swap volume and grows `/home` (or `/`) into the freed space. reboot to apply.
 
 ### dnf
 

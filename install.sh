@@ -260,6 +260,18 @@ task_zram() {
     sudo dnf -y install zram-generator
     printf '[zram0]\nzram-size = %s\n' "$(( size * 1024 ))" | sudo tee /etc/systemd/zram-generator.conf > /dev/null
 
+    local swap_lv vg_lv
+    swap_lv="$(sudo lvs --noheadings -o lv_path -S 'lv_name=swap' 2>/dev/null | head -n1 | xargs)"
+    if [[ -n "$swap_lv" ]] && ask_yes "Remove disk swap ${swap_lv} and give its space to $(findmnt -no TARGET /home || echo /)?"; then
+        vg_lv="${swap_lv#/dev/}"
+        sudo swapoff "$swap_lv"
+        sudo sed -i -E '/^[^#]\S*\s+\S+\s+swap\s/s/^/#/' /etc/fstab
+        # without this, boot waits for the removed lv
+        sudo grubby --update-kernel=ALL --remove-args="rd.lvm.lv=${vg_lv} resume"
+        sudo lvremove -y "$swap_lv"
+        sudo lvextend -r -l +100%FREE "$(findmnt -no SOURCE /home || findmnt -no SOURCE /)"
+    fi
+
     echo "zram swap set to ${size} GiB. Reboot to apply."
 }
 
