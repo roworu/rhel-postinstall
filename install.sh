@@ -63,6 +63,14 @@ task_nvidia() {
     enable_repos
     url="https://packages.redhat.com/partner-repositories/@partner-repos-nvidia-rm/cuda-monorepo-rhel-${RHEL_VERSION}/custom-1-${ARCH}/"
 
+    # terra and rpmfusion-nonfree ship their own nvidia stacks under the same names
+    # (kmod-nvidia-open, nvidia-driver, ...); dnf mixes them with the partner repo and fails,
+    # and later upgrades would swap drivers. Keep nvidia packages from the partner repo only.
+    local repo
+    for repo in $(dnf -q repolist --all 2>/dev/null | awk '$1 ~ /^(terra|rpmfusion-nonfree)/ {print $1}'); do
+        sudo dnf config-manager --save --setopt="${repo}.excludepkgs=*nvidia*"
+    done
+
     # partner repo replaces the old extensions + cuda repos
     sudo subscription-manager repos --disable "rhel-${RHEL_VERSION}-for-${ARCH}-extensions-rpms"
     sudo rm -f "/etc/yum.repos.d/cuda-rhel${RHEL_VERSION}.repo"
